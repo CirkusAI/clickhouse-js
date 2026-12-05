@@ -20,6 +20,35 @@ const NotStreamableJSONFormats = [
 ];
 
 describe("data formatter", () => {
+  describe("fixed classification of well-known formats", () => {
+    it.each(["JSONEachRow", "JSONCompactEachRowWithNames"] as const)(
+      "%s is streamable JSON family",
+      (format) => {
+        expect(isStreamableJSONFamily(format)).toBe(true);
+        expect(isNotStreamableJSONFamily(format)).toBe(false);
+        expect(isSupportedRawFormat(format)).toBe(false);
+      },
+    );
+
+    it.each(["JSON", "JSONObjectEachRow"] as const)(
+      "%s is not streamable JSON",
+      (format) => {
+        expect(isNotStreamableJSONFamily(format)).toBe(true);
+        expect(isStreamableJSONFamily(format)).toBe(false);
+        expect(isSupportedRawFormat(format)).toBe(false);
+      },
+    );
+
+    it.each(["CSV", "Parquet"] as const)(
+      "%s is a raw format and not JSON family",
+      (format) => {
+        expect(isSupportedRawFormat(format)).toBe(true);
+        expect(isStreamableJSONFamily(format)).toBe(false);
+        expect(isNotStreamableJSONFamily(format)).toBe(false);
+      },
+    );
+  });
+
   describe("isStreamableJSONFamily / isNotStreamableJSONFamily", () => {
     it.each(StreamableJSONFormats)(
       "%s is streamable JSON family and not 'not streamable'",
@@ -63,13 +92,17 @@ describe("data formatter", () => {
 
     it.each(NotStreamableJSONFormats)("throws for %s", (format) => {
       expect(() => validateStreamFormat(format)).toThrow(
-        `${format} format is not streamable. Streamable formats: ${StreamableFormats.join(",")}`,
+        new Error(
+          `${format} format is not streamable. Streamable formats: ${StreamableFormats.join(",")}`,
+        ),
       );
     });
 
     it("throws for an unknown format", () => {
       expect(() => validateStreamFormat("NotAFormat")).toThrow(
-        `NotAFormat format is not streamable. Streamable formats: ${StreamableFormats.join(",")}`,
+        new Error(
+          `NotAFormat format is not streamable. Streamable formats: ${StreamableFormats.join(",")}`,
+        ),
       );
     });
   });
@@ -89,16 +122,21 @@ describe("data formatter", () => {
     it.each(SupportedRawFormats)("throws for the raw format %s", (format) => {
       const stringify = vi.fn();
       expect(() => encodeJSON({}, format, stringify)).toThrow(
-        `The client does not support JSON encoding in [${format}] format.`,
+        new Error(
+          `The client does not support JSON encoding in [${format}] format.`,
+        ),
       );
       expect(stringify).not.toHaveBeenCalled();
     });
 
     it("throws for an unknown format", () => {
-      expect(() =>
-        encodeJSON({}, "NotAFormat" as DataFormat, JSON.stringify),
-      ).toThrow(
-        "The client does not support JSON encoding in [NotAFormat] format.",
+      // SAFETY: not sound by an earlier check; the test passes an unknown
+      // format on purpose, to exercise the error path.
+      const unknownFormat = "NotAFormat" as DataFormat;
+      expect(() => encodeJSON({}, unknownFormat, JSON.stringify)).toThrow(
+        new Error(
+          "The client does not support JSON encoding in [NotAFormat] format.",
+        ),
       );
     });
   });
